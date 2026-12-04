@@ -682,7 +682,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	struct flood_tuber_data *tuber = (struct flood_tuber_data *)data;
 	obs_properties_t *props = obs_properties_create();
 
-	// ── 1. Avatar Library ──────────────────────────────────────────────────
+	// ── 1. Avatar Library ──────────────────────────────────────────────────────────────────
 	obs_properties_t *lib = obs_properties_create();
 	obs_properties_add_group(props, "library_group",
 		obs_module_text("library_group"), OBS_GROUP_NORMAL, lib);
@@ -712,7 +712,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_button2(lib, "open_folder_btn",
 		obs_module_text("open_folder_btn"), open_library_folder, data);
 
-	// ── 2. Avatar Slots (1..10) for Hotkey Switching ───────────────────────
+	// ── 2. Avatar Slots (1..10) for Hotkey Switching ───────────────────────────────
 	obs_properties_t *slots = obs_properties_create();
 	obs_properties_add_group(props, "slots_group",
 		obs_module_text("slots_group"), OBS_GROUP_NORMAL, slots);
@@ -730,7 +730,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	fill_all_lists(props, cur);
 	if (cur) obs_data_release(cur);
 
-	// ── 3. Avatar Images ───────────────────────────────────────────────────
+	// ── 3. Avatar Images ───────────────────────────────────────────────────────────────
 	obs_properties_t *img = obs_properties_create();
 	obs_properties_add_group(props, "images_group",
 		obs_module_text("images_group"), OBS_GROUP_NORMAL, img);
@@ -763,7 +763,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	add_file_prop(img, "path_talk_3_blink", obs_module_text("path_talk_3_blink"), obs_module_text("path_talk_3_blink_tooltip"));
 	obs_properties_add_button2(img, "clear_talk_3_blink", clear_txt, clear_talk_3_blink, data);
 
-	// ── 4. Audio & Trigger ─────────────────────────────────────────────────
+	// ── 4. Audio & Trigger ───────────────────────────────────────────────────────────────
 	obs_properties_t *audio = obs_properties_create();
 	obs_properties_add_group(props, "audio_settings",
 		obs_module_text("audio_settings"), OBS_GROUP_NORMAL, audio);
@@ -790,7 +790,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 	obs_properties_add_bool(audio, "keep_audio_on_switch",
 		obs_module_text("keep_audio_on_switch"));
 
-	// ── 5. Blink Timings ───────────────────────────────────────────────────
+	// ── 5. Blink Timings ───────────────────────────────────────────────────────────────
 	obs_properties_t *blink = obs_properties_create();
 	obs_properties_add_group(props, "blink_settings",
 		obs_module_text("blink_settings"), OBS_GROUP_NORMAL, blink);
@@ -809,7 +809,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 		"blink_interval_max", obs_module_text("blink_interval_max"), 0, 600000, 100);
 	obs_property_set_long_description(p_bmax, obs_module_text("blink_interval_max_tooltip"));
 
-	// ── 6. Idle Action Timings ─────────────────────────────────────────────
+	// ── 6. Idle Action Timings ─────────────────────────────────────────────────────────
 	obs_properties_t *action = obs_properties_create();
 	obs_properties_add_group(props, "action_settings",
 		obs_module_text("action_settings"), OBS_GROUP_NORMAL, action);
@@ -828,7 +828,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 		"action_interval_max", obs_module_text("action_interval_max"), 0, 3600000, 1000);
 	obs_property_set_long_description(p_amax, obs_module_text("action_interval_max_tooltip"));
 
-	// ── 7. Talking Motion ─────────────────────────────────────────────────
+	// ── 7. Talking Motion ────────────────────────────────────────────────────────────────
 	obs_properties_t *motion = obs_properties_create();
 	obs_properties_add_group(props, "motion_settings",
 		obs_module_text("motion_settings"), OBS_GROUP_NORMAL, motion);
@@ -837,10 +837,14 @@ obs_properties_t *flood_tuber_properties(void *data)
 
 	obs_property_t *p_mtype = obs_properties_add_list(motion, "motion_type",
 		obs_module_text("motion_type"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-	obs_property_list_add_string(p_mtype, "None",        "None");
-	obs_property_list_add_string(p_mtype, "Bounce",      "Bounce");
-	obs_property_list_add_string(p_mtype, "Shake",       "Shake");
-	obs_property_list_add_string(p_mtype, "Oscillating", "Oscillating");
+	obs_property_list_add_string(p_mtype, "None",               "None");
+	obs_property_list_add_string(p_mtype, "Bounce",             "Bounce");
+	obs_property_list_add_string(p_mtype, "Shake",              "Shake");
+	obs_property_list_add_string(p_mtype, "Oscillating",        "Oscillating");
+	obs_property_list_add_string(p_mtype, "Squash and Stretch", "Squash and Stretch");
+	obs_property_list_add_string(p_mtype, "Sway",               "Sway");
+	obs_property_list_add_string(p_mtype, "Pulse",              "Pulse");
+	obs_property_list_add_string(p_mtype, "Hop (per syllable)", "Hop");
 	obs_property_set_long_description(p_mtype, obs_module_text("motion_type_tooltip"));
 	obs_property_set_modified_callback(p_mtype, on_motion_type_changed);
 
@@ -873,7 +877,7 @@ obs_properties_t *flood_tuber_properties(void *data)
 		}
 	}
 
-	// ── 8. About ──────────────────────────────────────────────────────────
+	// ── 8. About ──────────────────────────────────────────────────────────────────
 	obs_properties_t *about = obs_properties_create();
 	obs_properties_add_group(props, "about_group",
 		obs_module_text("about_group"), OBS_GROUP_NORMAL, about);
