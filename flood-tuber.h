@@ -43,9 +43,13 @@ enum class AvatarState {
 // Types of motion effects applied when talking
 enum class TalkingEffect {
 	NONE,
-	BOUNCE,     // Vertical jumping motion
-	SHAKE,      // Random jitter/vibration
-	OSCILLATING // Smooth figure-eight drift
+	BOUNCE,         // Vertical jumping motion
+	SHAKE,          // Random jitter/vibration
+	OSCILLATING,    // Smooth figure-eight drift
+	SQUASH_STRETCH, // Rubbery squash and stretch, anchored at the bottom
+	SWAY,           // Rocking tilt, anchored at the bottom
+	PULSE,          // Scale up and down from the center
+	HOP             // One hop per syllable (audio onset detection)
 };
 
 // Wrapper for different image types (OBS standard or Custom)
@@ -155,6 +159,16 @@ struct flood_tuber_data {
 	float timer_effect;        // Continuous timer for sin/cos motion calculations
 	float offset_x;            // Calculated X offset for rendering
 	float offset_y;            // Calculated Y offset for rendering
+	float scale_x;             // Eased horizontal scale (1.0 = normal), set in tick
+	float scale_y;             // Eased vertical scale (1.0 = normal), set in tick
+	float rotation;            // Eased rotation in degrees (0 = upright), set in tick
+
+	// -- Hop (syllable) detection --
+	float hop_env;             // Slow-moving average of the audio level (dB)
+	float hop_cooldown;        // Seconds before another hop may start
+	float hop_phase;           // 0..1 progress of the current hop
+	bool hop_active;           // True while a hop is in the air
+
 	bool use_reference_height; // Optional fixed display height mode for hotkey switching
 	uint32_t reference_height; // Common display height (px) when use_reference_height is enabled
 };
