@@ -14,6 +14,8 @@
 #define STRCMPI strcasecmp
 #endif
 
+#define FLOOD_PI 3.14159265358979f
+
 
 // Validate file headers to prevent crashes (e.g. renamed .txt files)
 static bool check_file_signature(const char *path) {
@@ -326,6 +328,10 @@ static void *flood_tuber_create(obs_data_t *settings, obs_source_t *source)
 	data->current_state = AvatarState::IDLE;
 	data->talking_frame_index = 0;
 	data->timer_release_hold = 0.0f;
+	data->scale_x = 1.0f;
+	data->scale_y = 1.0f;
+	data->rotation = 0.0f;
+	data->hop_env = -100.0f;
 
 	// Register hotkeys: next, previous, and slots 1..10
 	data->hotkey_next = obs_hotkey_register_source(source, "flood_tuber.avatar_next",
@@ -454,6 +460,14 @@ static void flood_tuber_update(void *data_ptr, obs_data_t *settings)
 		data->talk_effect = TalkingEffect::SHAKE;
 	else if (strcmp(motion_type, "Oscillating") == 0)
 		data->talk_effect = TalkingEffect::OSCILLATING;
+	else if (strcmp(motion_type, "Squash and Stretch") == 0)
+		data->talk_effect = TalkingEffect::SQUASH_STRETCH;
+	else if (strcmp(motion_type, "Sway") == 0)
+		data->talk_effect = TalkingEffect::SWAY;
+	else if (strcmp(motion_type, "Pulse") == 0)
+		data->talk_effect = TalkingEffect::PULSE;
+	else if (strcmp(motion_type, "Hop") == 0)
+		data->talk_effect = TalkingEffect::HOP;
 	else
 		data->talk_effect = TalkingEffect::NONE;
 
@@ -575,8 +589,13 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 
 	float target_x = 0.0f;
 	float target_y = 0.0f;
+	float target_sx = 1.0f;
+	float target_sy = 1.0f;
+	float target_rot = 0.0f;
+	bool talking_motion = (data->current_state == AvatarState::TALKING &&
+			       data->talk_effect != TalkingEffect::NONE);
 
-	if (data->current_state == AvatarState::TALKING && data->talk_effect != TalkingEffect::NONE) {
+	if (talking_motion) {
 		data->timer_effect += seconds * data->effect_speed;
 
 		// Classic mode (default): effect_strength in pixels (100% compatible with v1.2.0 and older).
@@ -584,6 +603,11 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 		float amp = data->use_reference_height
 			? (data->effect_strength * ((float)data->reference_height / 512.0f))
 			: data->effect_strength;
+
+		// Scale-based effects: strength is a percentage-like amount (10 = 20%), capped for safety
+		float pct = fminf(data->effect_strength * 0.02f, 0.8f);
+		// Tilt: strength 10 = 5 degrees, capped at 45
+		float tilt_deg = fminf(data->effect_strength * 0.5f, 45.0f);
 
 		if (data->talk_effect == TalkingEffect::BOUNCE) {
 			target_y = -fabsf(sinf(data->timer_effect * 5.0f)) * amp;
@@ -597,8 +621,53 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 			target_x = sinf(data->timer_effect * 3.0f) * amp;
 			target_y = sinf(data->timer_effect * 6.0f) * amp * 0.5f;
 		}
+		else if (data->talk_effect == TalkingEffect::SQUASH_STRETCH) {
+			// Taller + thinner, then shorter + wider (roughly volume preserving)
+			float s = sinf(data->timer_effect * 8.0f) * pct;
+			target_sy = 1.0f + s;
+			target_sx = 1.0f / (1.0f + s);
+		}
+		else if (data->talk_effect == TalkingEffect::SWAY) {
+			target_rot = sinf(data->timer_effect * 4.0f) * tilt_deg;
+		}
+		else if (data->talk_effect == TalkingEffect::PULSE) {
+			float s = 1.0f + sinf(data->timer_effect * 6.0f) * pct;
+			target_sx = s;
+			target_sy = s;
+		}
+		else if (data->talk_effect == TalkingEffect::HOP) {
+			// Syllable detection: a syllable starts when the level jumps clearly above
+			// its own slow-moving average while above the talking threshold.
+			float db = data->current_db;
+			if (db < -100.0f) db = -100.0f;
+			float rise = db - data->hop_env;
+			data->hop_env += (db - data->hop_env) * fminf(1.0f, 6.0f * seconds);
+			data->hop_cooldown -= seconds;
+
+			if (rise > 4.0f && db > data->threshold && data->hop_cooldown <= 0.0f) {
+				data->hop_active = true;
+				data->hop_phase = 0.0f;
+				data->hop_cooldown = 0.14f;
+			}
+
+			if (data->hop_active) {
+				// Hop duration scales with the speed slider (100% = 0.22s)
+				float speed = data->effect_speed > 0.05f ? data->effect_speed : 0.05f;
+				data->hop_phase += seconds * speed / 0.22f;
+				if (data->hop_phase >= 1.0f) {
+					data->hop_active = false;
+					data->hop_phase = 0.0f;
+				} else {
+					target_y = -sinf(data->hop_phase * FLOOD_PI) * amp;
+				}
+			}
+		}
 	} else {
 		data->timer_effect = 0.0f;
+		data->hop_active = false;
+		data->hop_phase = 0.0f;
+		data->hop_cooldown = 0.0f;
+		data->hop_env = -100.0f;
 	}
 
 	// Smooth easing / interpolation between Talking and Idle states (Issue #5)
@@ -608,6 +677,17 @@ static void flood_tuber_tick(void *data_ptr, float seconds)
 	data->offset_y += (target_y - data->offset_y) * blend;
 	if (fabsf(data->offset_x - target_x) < 0.05f) data->offset_x = target_x;
 	if (fabsf(data->offset_y - target_y) < 0.05f) data->offset_y = target_y;
+
+	// A hop already follows a smooth arc, so skip the easing on its height
+	if (talking_motion && data->talk_effect == TalkingEffect::HOP)
+		data->offset_y = target_y;
+
+	data->scale_x += (target_sx - data->scale_x) * blend;
+	data->scale_y += (target_sy - data->scale_y) * blend;
+	data->rotation += (target_rot - data->rotation) * blend;
+	if (fabsf(data->scale_x - target_sx) < 0.0005f) data->scale_x = target_sx;
+	if (fabsf(data->scale_y - target_sy) < 0.0005f) data->scale_y = target_sy;
+	if (fabsf(data->rotation - target_rot) < 0.01f) data->rotation = target_rot;
 }
 
 // Common display box when use_reference_height is enabled: user-configured height,
@@ -622,6 +702,23 @@ static void flood_tuber_reference_size(struct flood_tuber_data *data, uint32_t *
 	*h = ref_h;
 	*w = (uint32_t)lroundf((float)ref_h * aspect);
 	if (*w < 1) *w = 1;
+}
+
+// Applies the eased scale / rotation around a pivot point (call after the offset translate).
+// Pulse pivots on the sprite center, every other effect on the bottom center so the
+// avatar stays "planted" on the ground.
+static void flood_tuber_apply_motion_transform(struct flood_tuber_data *data, float cx, float top, float bottom)
+{
+	if (data->scale_x == 1.0f && data->scale_y == 1.0f && data->rotation == 0.0f)
+		return;
+
+	float py = (data->talk_effect == TalkingEffect::PULSE) ? (top + bottom) * 0.5f : bottom;
+
+	gs_matrix_translate3f(cx, py, 0.0f);
+	if (data->rotation != 0.0f)
+		gs_matrix_rotaa4f(0.0f, 0.0f, 1.0f, data->rotation * FLOOD_PI / 180.0f);
+	gs_matrix_scale3f(data->scale_x, data->scale_y, 1.0f);
+	gs_matrix_translate3f(-cx, -py, 0.0f);
 }
 
 // Render: Selects and draws the correct texture based on current state (Talking, Idle, Blink, Action)
@@ -700,6 +797,7 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 
 			gs_matrix_push();
 			gs_matrix_translate3f(data->offset_x, data->offset_y, 0.0f);
+			flood_tuber_apply_motion_transform(data, (float)ref_w * 0.5f, (float)y, (float)(y + draw_h));
 			if (data->mirror) {
 				gs_matrix_translate3f((float)ref_w, 0.0f, 0.0f);
 				gs_matrix_scale3f(-1.0f, 1.0f, 1.0f);
@@ -708,10 +806,13 @@ static void flood_tuber_render(void *data_ptr, gs_effect_t *effect)
 			gs_matrix_pop();
 		} else {
 			// Classic mode (default): draw at native texture resolution
+			uint32_t width = gs_texture_get_width(tex);
+			uint32_t height = gs_texture_get_height(tex);
+
 			gs_matrix_push();
 			gs_matrix_translate3f(data->offset_x, data->offset_y, 0.0f);
+			flood_tuber_apply_motion_transform(data, (float)width * 0.5f, 0.0f, (float)height);
 			if (data->mirror) {
-				uint32_t width = gs_texture_get_width(tex);
 				gs_matrix_translate3f((float)width, 0.0f, 0.0f);
 				gs_matrix_scale3f(-1.0f, 1.0f, 1.0f);
 			}
